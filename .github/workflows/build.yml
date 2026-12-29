@@ -32,8 +32,9 @@ jobs:
       - name: Restore Gradle wrapper jar if it is missing
         run: |
           set -e
-          GRADLE_DIR=$(find . -maxdepth 4 -name "build.gradle" -printf '%h\n' | head -n 1)
-          test -n "$GRADLE_DIR"
+          ls -la
+          GRADLE_DIR=$(find . -maxdepth 5 -name "build.gradle" -printf '%h\n' | head -n 1 || true)
+          GRADLE_DIR=${GRADLE_DIR:-.}
           echo "GRADLE_DIR=$GRADLE_DIR"
           if [ ! -f "$GRADLE_DIR/gradle/wrapper/gradle-wrapper.jar" ]; then
             echo "gradle-wrapper.jar not found - bootstrapping Gradle 4.9"
@@ -48,10 +49,9 @@ jobs:
           set -e
           ROOT_DIR=$(pwd)
           mkdir -p /tmp/out
-          GRADLE_DIR=$(find . -maxdepth 4 -name "build.gradle" -printf '%h\n' | head -n 1)
-          test -n "$GRADLE_DIR"
+          GRADLE_DIR=$(find . -maxdepth 5 -name "build.gradle" -printf '%h\n' | head -n 1 || true)
+          GRADLE_DIR=${GRADLE_DIR:-.}
           cd "$GRADLE_DIR"
-          ls -la
           if [ -f ./gradlew ]; then
             chmod +x ./gradlew
             ./gradlew --no-daemon --stacktrace clean build
