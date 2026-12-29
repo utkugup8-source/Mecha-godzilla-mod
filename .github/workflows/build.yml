@@ -1,15 +1,17 @@
-name: Build Mod
+name: Build mod
 
 on:
-  workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ "**" ]
+  pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Set up Temurin JDK 8
         uses: actions/setup-java@v4
@@ -23,34 +25,41 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-1122-${{ hashFiles('**/build.gradle', '**/gradle.properties', '**/gradle/wrapper/gradle-wrapper.properties') }}
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/build.gradle', '**/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
-            gradle-1122-
+            gradle-${{ runner.os }}-
 
-      - name: Make gradlew executable
+      - name: Restore Gradle wrapper jar if it is missing
         run: |
-          if [ -f ./gradlew ]; then
-            chmod +x ./gradlew
+          GRADLE_DIR=$(find . -maxdepth 3 -name "build.gradle" -printf '%h\n' | head -n 1)
+          GRADLE_DIR=${GRADLE_DIR:-.}
+          if [ ! -f "$GRADLE_DIR/gradle/wrapper/gradle-wrapper.jar" ]; then
+            echo "gradle-wrapper.jar not found - bootstrapping Gradle 4.9"
+            mkdir -p "$HOME/gradle-dist"
+            wget -q https://services.gradle.org/distributions/gradle-4.9-bin.zip -O "$HOME/gradle-dist/gradle.zip"
+            unzip -q "$HOME/gradle-dist/gradle.zip" -d "$HOME/gradle-dist"
+            (cd "$GRADLE_DIR" && "$HOME/gradle-dist/gradle-4.9/bin/gradle" wrapper --gradle-version 4.9 --no-daemon)
           fi
 
       - name: Build
         run: |
           set -e
+          mkdir -p /tmp/out
+          GRADLE_DIR=$(find . -maxdepth 3 -name "build.gradle" -printf '%h\n' | head -n 1)
+          GRADLE_DIR=${GRADLE_DIR:-.}
+          cd "$GRADLE_DIR"
           if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
             ./gradlew build --no-daemon --stacktrace
           else
             gradle build --no-daemon --stacktrace
           fi
-          echo "=== URETILEN JAR DOSYALARI ==="
-          find . -path "*/build/libs/*.jar" ! -name "*-sources.jar" -print -exec cp {} /tmp/mod.jar \; || true
-          ls -la /tmp/mod.jar 2>/dev/null || true
+          find . -path "*/build/libs/*.jar" ! -name "*-sources.jar" -exec cp {} /tmp/out/ \;
+          ls -la /tmp/out
 
       - name: Upload mod jar
         uses: actions/upload-artifact@v4
         with:
-          name: mod-jar
-          path: |
-            **/build/libs/*.jar
-            !**/*-sources.jar
-            /tmp/mod.jar
+          name: ironkaiju-mod-jar
+          path: /tmp/out/*.jar
           if-no-files-found: error
