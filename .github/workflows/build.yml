@@ -19,30 +19,17 @@ jobs:
           mkdir -p /tmp/out mod_src
           ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
           test -n "$ZIP_FILE"
-          echo "ZIP_FILE=$ZIP_FILE"
           unzip -q "$ZIP_FILE" -d mod_src
           PROJ_DIR=$(find mod_src -maxdepth 3 -name "build.gradle" -printf '%h\n' | head -n 1)
           test -n "$PROJ_DIR"
-          echo "PROJ_DIR=$PROJ_DIR"
           cd "$PROJ_DIR"
 
           python3 - <<'PY'
           from pathlib import Path
           p = Path("build.gradle")
           txt = p.read_text(encoding="utf-8", errors="ignore")
+          txt = txt.replace("14.23.5.2860", "14.23.5.2855")
           txt = txt.replace("files.minecraftforge.net/maven", "maven.minecraftforge.net")
-          extra = """
-          allprojects {
-              repositories {
-                  maven { url 'https://maven.minecraftforge.net/' }
-                  maven { url 'https://libraries.minecraft.net/' }
-                  mavenCentral()
-                  jcenter()
-              }
-          }
-          """
-          if "https://maven.minecraftforge.net/" not in txt:
-              txt = txt + "\n" + extra
           p.write_text(txt, encoding="utf-8")
           PY
 
@@ -52,13 +39,10 @@ jobs:
           GRADLE_BIN="/tmp/gradle-bin/gradle-${GRADLE_VER}/bin/gradle"
 
           set +e
-          "$GRADLE_BIN" build --no-daemon --refresh-dependencies > /tmp/gradle.log 2>&1
+          "$GRADLE_BIN" build --no-daemon > /tmp/gradle.log 2>&1
           RC=$?
           set -e
-          echo "=== HATA OZETI ==="
-          grep -E "FAILURE:|Could not|Execution failed|error:|Exception" /tmp/gradle.log | head -n 25 || true
-          echo "=== SON 25 SATIR ==="
-          tail -n 25 /tmp/gradle.log
+          grep -E "FAILURE:|Could not|Execution failed|error:" /tmp/gradle.log | head -n 20 || true
           exit $RC
       - run: |
           find mod_src -path "*/build/libs/*.jar" ! -name "*-sources.jar" -exec cp {} /tmp/out/ \;
