@@ -25,19 +25,45 @@ jobs:
           test -n "$PROJ_DIR"
           echo "PROJ_DIR=$PROJ_DIR"
           cd "$PROJ_DIR"
+
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("build.gradle")
+          txt = p.read_text(encoding="utf-8", errors="ignore")
+          txt = txt.replace("files.minecraftforge.net/maven", "maven.minecraftforge.net")
+          extra = """
+          allprojects {
+              repositories {
+                  maven { url 'https://maven.minecraftforge.net/' }
+                  maven { url 'https://libraries.minecraft.net/' }
+                  mavenCentral()
+                  jcenter()
+              }
+          }
+          """
+          if "https://maven.minecraftforge.net/" not in txt:
+              txt = txt + "\n" + extra
+          p.write_text(txt, encoding="utf-8")
+          PY
+
           GRADLE_VER="4.10.3"
           curl -fsSL "https://services.gradle.org/distributions/gradle-${GRADLE_VER}-bin.zip" -o /tmp/gradle.zip
           unzip -q /tmp/gradle.zip -d /tmp/gradle-bin
+          GRADLE_BIN="/tmp/gradle-bin/gradle-${GRADLE_VER}/bin/gradle"
+
           set +e
-          /tmp/gradle-bin/gradle-${GRADLE_VER}/bin/gradle build --no-daemon > /tmp/gradle.log 2>&1
+          "$GRADLE_BIN" build --no-daemon --refresh-dependencies > /tmp/gradle.log 2>&1
           RC=$?
           set -e
           echo "=== HATA OZETI ==="
-          grep -E "FAILURE:|Could not|Execution failed|error:|Exception" /tmp/gradle.log | head -n 25
-          echo "=== SON 20 SATIR ==="
-          tail -n 20 /tmp/gradle.log
+          grep -E "FAILURE:|Could not|Execution failed|error:|Exception" /tmp/gradle.log | head -n 25 || true
+          echo "=== SON 25 SATIR ==="
+          tail -n 25 /tmp/gradle.log
           exit $RC
+      - run: |
+          find mod_src -path "*/build/libs/*.jar" ! -name "*-sources.jar" -exec cp {} /tmp/out/ \;
+          ls -la /tmp/out
       - uses: actions/upload-artifact@v4
         with:
-          name: mecha-godzilla-1122-jar
+          name: ironkaiju-1122-jar
           path: /tmp/out/*.jar
