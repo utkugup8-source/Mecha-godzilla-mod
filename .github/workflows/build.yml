@@ -28,8 +28,8 @@ jobs:
           from pathlib import Path
           p = Path("build.gradle")
           txt = p.read_text(encoding="utf-8", errors="ignore")
-          txt = txt.replace("14.23.5.2860", "14.23.5.2855")
-          txt = txt.replace("files.minecraftforge.net/maven", "maven.minecraftforge.net")
+          txt = txt.replace("http://files.minecraftforge.net/maven", "https://maven.minecraftforge.net/")
+          txt = txt.replace("https://files.minecraftforge.net/maven", "https://maven.minecraftforge.net/")
           p.write_text(txt, encoding="utf-8")
           PY
 
