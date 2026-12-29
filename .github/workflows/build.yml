@@ -1,53 +1,53 @@
-name: Build Mod From Zip
+name: Build mod
 
 on:
-  workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ "**" ]
+  pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Temurin JDK 8
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '8'
-      - run: |
-          set -e
-          mkdir -p /tmp/out mod_src
-          ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
-          test -n "$ZIP_FILE"
-          unzip -q "$ZIP_FILE" -d mod_src
-          PROJ_DIR=$(find mod_src -maxdepth 3 -name "build.gradle" -printf '%h\n' | head -n 1)
-          test -n "$PROJ_DIR"
-          cd "$PROJ_DIR"
 
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("build.gradle")
-          txt = p.read_text(encoding="utf-8", errors="ignore")
-          txt = txt.replace("http://files.minecraftforge.net/maven", "https://maven.minecraftforge.net/")
-          txt = txt.replace("https://files.minecraftforge.net/maven", "https://maven.minecraftforge.net/")
-          p.write_text(txt, encoding="utf-8")
-          PY
-
-          GRADLE_VER="4.10.3"
-          curl -fsSL "https://services.gradle.org/distributions/gradle-${GRADLE_VER}-bin.zip" -o /tmp/gradle.zip
-          unzip -q /tmp/gradle.zip -d /tmp/gradle-bin
-          GRADLE_BIN="/tmp/gradle-bin/gradle-${GRADLE_VER}/bin/gradle"
-
-          set +e
-          "$GRADLE_BIN" build --no-daemon > /tmp/gradle.log 2>&1
-          RC=$?
-          set -e
-          grep -E "FAILURE:|Could not|Execution failed|error:" /tmp/gradle.log | head -n 20 || true
-          exit $RC
-      - run: |
-          find mod_src -path "*/build/libs/*.jar" ! -name "*-sources.jar" -exec cp {} /tmp/out/ \;
-          ls -la /tmp/out
-      - uses: actions/upload-artifact@v4
+      - name: Cache Gradle / ForgeGradle
+        uses: actions/cache@v4
         with:
-          name: ironkaiju-1122-jar
-          path: /tmp/out/*.jar
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('build.gradle', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Restore Gradle wrapper jar if it is missing
+        run: |
+          if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            echo "gradle-wrapper.jar not found - bootstrapping Gradle 4.9"
+            mkdir -p "$HOME/gradle-dist"
+            wget -q https://services.gradle.org/distributions/gradle-4.9-bin.zip -O "$HOME/gradle-dist/gradle.zip"
+            unzip -q "$HOME/gradle-dist/gradle.zip" -d "$HOME/gradle-dist"
+            "$HOME/gradle-dist/gradle-4.9/bin/gradle" wrapper --gradle-version 4.9 --no-daemon
+          fi
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Build
+        run: ./gradlew build --no-daemon --stacktrace
+
+      - name: Upload mod jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: ironkaiju-mod-jar
+          path: build/libs/*.jar
+          if-no-files-found: error
