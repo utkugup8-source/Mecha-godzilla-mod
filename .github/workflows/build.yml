@@ -44,6 +44,7 @@ jobs:
       - name: Build
         run: |
           set -e
+          ROOT_DIR=$(pwd)
           mkdir -p /tmp/out
           GRADLE_DIR=$(find . -maxdepth 3 -name "build.gradle" -printf '%h\n' | head -n 1)
           GRADLE_DIR=${GRADLE_DIR:-.}
@@ -54,8 +55,12 @@ jobs:
           else
             gradle build --no-daemon --stacktrace
           fi
-          find . -path "*/build/libs/*.jar" ! -name "*-sources.jar" -exec cp {} /tmp/out/ \;
+          cd "$ROOT_DIR"
+          echo "=== TUM JAR DOSYALARI ==="
+          find . -name "*.jar" ! -name "gradle-wrapper.jar" -print
+          find . -path "*/build/libs/*.jar" ! -name "*-sources.jar" -exec cp -v {} /tmp/out/ \;
           ls -la /tmp/out
+          test -n "$(ls -A /tmp/out/*.jar 2>/dev/null)" || { echo "HATA: /tmp/out altinda hic .jar uretilmedi!"; exit 1; }
 
       - name: Upload mod jar
         uses: actions/upload-artifact@v4
