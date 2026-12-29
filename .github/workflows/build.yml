@@ -19,45 +19,25 @@ jobs:
           distribution: temurin
           java-version: '8'
 
-      - name: Cache Gradle / ForgeGradle
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('**/build.gradle', '**/gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: |
-            gradle-${{ runner.os }}-
-
-      - name: Restore Gradle wrapper jar if it is missing
-        run: |
-          set -e
-          ls -la
-          GRADLE_DIR=$(find . -maxdepth 5 -name "build.gradle" -printf '%h\n' | head -n 1 || true)
-          GRADLE_DIR=${GRADLE_DIR:-.}
-          echo "GRADLE_DIR=$GRADLE_DIR"
-          if [ ! -f "$GRADLE_DIR/gradle/wrapper/gradle-wrapper.jar" ]; then
-            echo "gradle-wrapper.jar not found - bootstrapping Gradle 4.9"
-            mkdir -p "$HOME/gradle-dist"
-            wget -q https://services.gradle.org/distributions/gradle-4.9-bin.zip -O "$HOME/gradle-dist/gradle.zip"
-            unzip -q "$HOME/gradle-dist/gradle.zip" -d "$HOME/gradle-dist"
-            (cd "$GRADLE_DIR" && "$HOME/gradle-dist/gradle-4.9/bin/gradle" wrapper --gradle-version 4.9 --no-daemon)
-          fi
-
       - name: Build
         run: |
           set -e
           ROOT_DIR=$(pwd)
-          mkdir -p /tmp/out
+          mkdir -p /tmp/out /tmp/gradle-bin
+
           GRADLE_DIR=$(find . -maxdepth 5 -name "build.gradle" -printf '%h\n' | head -n 1 || true)
           GRADLE_DIR=${GRADLE_DIR:-.}
+          echo "GRADLE_DIR=$GRADLE_DIR"
+
+          curl -fsSL "https://services.gradle.org/distributions/gradle-4.10.3-bin.zip" -o /tmp/gradle.zip
+          unzip -q /tmp/gradle.zip -d /tmp/gradle-bin
+          GRADLE_CMD="/tmp/gradle-bin/gradle-4.10.3/bin/gradle"
+
           cd "$GRADLE_DIR"
-          if [ -f ./gradlew ]; then
-            chmod +x ./gradlew
-            ./gradlew --no-daemon --stacktrace clean build
-          else
-            gradle --no-daemon --stacktrace clean build
-          fi
+          rm -rf .gradle/wrapper/dists ~/.gradle/wrapper/dists 2>/dev/null || true
+
+          "$GRADLE_CMD" --no-daemon --stacktrace clean build
+
           cd "$ROOT_DIR"
           find . -path "*/build/libs/*.jar" ! -name "*-sources.jar" -exec cp -v {} /tmp/out/ \;
           ls -la /tmp/out
